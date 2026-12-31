@@ -24,7 +24,7 @@ The examples above run against scripted inputs. The default test suite includes 
 From a Zig 0.17.1 project, install [v0.0.1](https://github.com/daemon365/kube-zig/releases/tag/v0.0.1) and commit the updated `build.zig.zon`. Compare the recorded package hash with `zig-package-hash.txt` from the release.
 
 ```sh
-zig fetch --save=kube https://github.com/daemon365/kube-zig/releases/download/v0.0.1/kube-zig-0.0.1.tar.gz
+zig fetch --save=kube https://github.com/daemon365/kube-zig/archive/refs/tags/v0.0.1.tar.gz
 ```
 
 In build.zig, add the module to your executable. The optional kubernetes setting selects an API schema at build time.

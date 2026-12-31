@@ -1,8 +1,14 @@
-name: Prepare release artifacts
-on: workflow_dispatch
+name: Release
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  ci:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/ci.yml
   package:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -13,13 +19,19 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
         with:
           version: 0.17.1
-      - run: |
+      - name: Check the version and package the tested source
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(awk -F'"' '/^    [.]version = / { print $2 }' build.zig.zon)
+          test -n "$version"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            test "$TAG" = "v$version"
+          fi
           zig build codegen
           git diff --exit-code
           zig build test -Doptimize=ReleaseSafe -j2
           zig build examples docs -j2
-          version=$(awk -F'"' '/^    [.]version = / { print $2 }' build.zig.zon)
-          test -n "$version"
           base=kube-zig-$version
           git archive --format=tar.gz --prefix="$base/" -o "$base.tar.gz" HEAD
           zig fetch "./$base.tar.gz" > zig-package-hash.txt
@@ -75,3 +87,71 @@ jobs:
           name: cli-${{ matrix.target }}-${{ github.sha }}
           path: kube-zig-*.tar.gz
           if-no-files-found: error
+  publish:
+    if: github.event_name == 'release'
+    needs: [ci, package, cli]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: "*-${{ github.sha }}"
+          merge-multiple: true
+      - name: Attach the tested archives and checksums to the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          base="kube-zig-${TAG#v}"
+          sha256sum --check SHA256SUMS
+          files=("$base.tar.gz" "$base-x86_64-linux.tar.gz" "$base-aarch64-linux.tar.gz" zig-package-hash.txt)
+          sha256sum "${files[@]}" > SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}" SHA256SUMS
+  verify:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - name: Check public downloads and install from the tag in a new project
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          base="kube-zig-${TAG#v}"
+          repo="https://github.com/$GITHUB_REPOSITORY"
+          for file in "$base.tar.gz" "$base-x86_64-linux.tar.gz" "$base-aarch64-linux.tar.gz" zig-package-hash.txt SHA256SUMS; do
+            curl --retry 4 --retry-all-errors -fsSL "$repo/releases/download/$TAG/$file" -o "$file"
+          done
+          sha256sum --check SHA256SUMS
+          test "$(zig fetch "./$base.tar.gz")" = "$(cat zig-package-hash.txt)"
+          tar -xzf "$base.tar.gz"
+          mkdir consumer
+          cd consumer
+          zig init --minimal
+          zig fetch --save=kube "$repo/archive/refs/tags/$TAG.tar.gz"
+          grep -F "$(cat ../zig-package-hash.txt)" build.zig.zon
+          cp "../$base/examples/list-pods/main.zig" .
+          cat > build.zig <<'ZIG'
+          const std = @import("std");
+
+          pub fn build(b: *std.Build) void {
+              const target = b.standardTargetOptions(.{});
+              const optimize = b.standardOptimizeOption(.{});
+              const sdk = b.dependency("kube", .{ .target = target, .optimize = optimize });
+              const exe = b.addExecutable(.{
+                  .name = "list-pods",
+                  .root_module = b.createModule(.{
+                      .root_source_file = b.path("main.zig"),
+                      .target = target,
+                      .optimize = optimize,
+                  }),
+              });
+              exe.root_module.addImport("kube", sdk.module("kube"));
+              b.getInstallStep().dependOn(&b.addRunArtifact(exe).step);
+          }
+          ZIG
+          zig build
