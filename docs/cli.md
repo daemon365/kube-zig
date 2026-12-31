@@ -1,6 +1,6 @@
 # kube-zig CLI
 
-Run `zig build` with the pinned Zig compiler. The executable is installed under `zig-out/bin`. Put that directory and the same Zig compiler on PATH. The CLI does not discover or modify clusters.
+Use the Linux binary from the [release page](https://github.com/daemon365/kube-zig/releases) or run `zig build` from the source tree and use the executable under `zig-out/bin`. Put the executable directory and Zig 0.17.1 on PATH. The CLI does not discover or modify clusters.
 
 ## Start a project
 

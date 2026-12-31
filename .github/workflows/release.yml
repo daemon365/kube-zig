@@ -18,13 +18,60 @@ jobs:
           git diff --exit-code
           zig build test -Doptimize=ReleaseSafe -j2
           zig build examples docs -j2
-          git archive --format=tar.gz --prefix=kube-zig/ -o kube-zig.tar.gz HEAD
-          sha256sum kube-zig.tar.gz > SHA256SUMS
-          zig fetch kube-zig.tar.gz > zig-package-hash.txt
+          version=$(awk -F'"' '/^    [.]version = / { print $2 }' build.zig.zon)
+          test -n "$version"
+          base=kube-zig-$version
+          git archive --format=tar.gz --prefix="$base/" -o "$base.tar.gz" HEAD
+          zig fetch "./$base.tar.gz" > zig-package-hash.txt
+          sha256sum "$base.tar.gz" zig-package-hash.txt > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: kube-zig-source-${{ github.sha }}
           path: |
-            kube-zig.tar.gz
+            kube-zig-*.tar.gz
             SHA256SUMS
             zig-package-hash.txt
+  cli:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-linux
+          - os: ubuntu-24.04-arm
+            target: aarch64-linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - name: Build and exercise the Linux CLI on its target architecture
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          version=$(awk -F'"' '/^    [.]version = / { print $2 }' build.zig.zon)
+          test -n "$version"
+          base=kube-zig-$version-$TARGET
+          zig build -Dtarget="$TARGET" -Doptimize=ReleaseSafe -j2
+          mkdir -p "$base/docs"
+          cp zig-out/bin/kube-zig LICENSE NOTICE "$base/"
+          cp docs/cli.md docs/crd.md "$base/docs/"
+          tar -czf "$base.tar.gz" "$base"
+          tar -xzf "$base.tar.gz" -C "$RUNNER_TEMP"
+          export PATH="$RUNNER_TEMP/$base:$PATH"
+          cd "$(mktemp -d)"
+          kube-zig --help
+          kube-zig init --domain example.com
+          kube-zig create api --group infra --version v1alpha1 --kind GPUCluster
+          kube-zig test
+          kube-zig generate --namespace demo
+          grep -F gpuclusters.infra.example.com config/crd.yaml
+          grep -F gpuclusters config/rbac.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: cli-${{ matrix.target }}-${{ github.sha }}
+          path: kube-zig-*.tar.gz
+          if-no-files-found: error

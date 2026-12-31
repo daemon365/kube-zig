@@ -21,10 +21,10 @@ The examples above run against scripted inputs. The default test suite includes 
 
 ## Add the package
 
-Replace COMMIT with a reviewed Git revision and commit the resulting dependency hash.
+From a Zig 0.17.1 project, install [v0.0.1](https://github.com/daemon365/kube-zig/releases/tag/v0.0.1) and commit the updated `build.zig.zon`. Compare the recorded package hash with `zig-package-hash.txt` from the release.
 
 ```sh
-zig fetch --save=kube https://github.com/daemon365/kube-zig/archive/COMMIT.tar.gz
+zig fetch --save=kube https://github.com/daemon365/kube-zig/releases/download/v0.0.1/kube-zig-0.0.1.tar.gz
 ```
 
 In build.zig, add the module to your executable. The optional kubernetes setting selects an API schema at build time.
@@ -52,6 +52,20 @@ pub fn firstPage(rest: kube.RESTClient, namespace: []const u8) !usize {
     return page.value.items.len;
 }
 ```
+
+## Install the CLI on Linux
+
+Download the [release archive](https://github.com/daemon365/kube-zig/releases/tag/v0.0.1) for your architecture and `SHA256SUMS`. For example, on x86_64 run the following commands in the download directory. On Arm64, replace `x86_64` with `aarch64`.
+
+```sh
+archive=kube-zig-0.0.1-x86_64-linux
+grep -F "  $archive.tar.gz" SHA256SUMS | sha256sum --check - &&
+  tar -xzf "$archive.tar.gz" &&
+  install -Dm755 "$archive/kube-zig" "$HOME/.local/bin/kube-zig"
+"$HOME/.local/bin/kube-zig" --help
+```
+
+Put `$HOME/.local/bin` and Zig 0.17.1 on your PATH to follow the [scaffolding guide](docs/cli.md). You can also build the CLI from source with `zig build`.
 
 ## Kubernetes versions
 
