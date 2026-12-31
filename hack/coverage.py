@@ -3,6 +3,7 @@ from collections import defaultdict
 import os
 from pathlib import Path
 import sys
+import time
 import xml.etree.ElementTree as ET
 
 
@@ -19,6 +20,39 @@ def test_lines(path):
     if inside:
         raise ValueError(f"Unterminated test block in {path}")
     return excluded
+
+
+def write_cobertura(report, root, totals, covered, executable):
+    """Export the same union of executable lines and binary hits as summary.md."""
+    rates = {
+        "line-rate": str(covered / executable),
+        "branch-rate": "0",
+        "complexity": "0",
+    }
+    coverage = ET.Element("coverage", {
+        **rates,
+        "lines-covered": str(covered),
+        "lines-valid": str(executable),
+        "branches-covered": "0",
+        "branches-valid": "0",
+        "version": "kube-zig-kcov",
+        "timestamp": str(int(time.time())),
+    })
+    ET.SubElement(ET.SubElement(coverage, "sources"), "source").text = "."
+    packages = ET.SubElement(coverage, "packages")
+    package = ET.SubElement(packages, "package", name="kube", **rates)
+    classes = ET.SubElement(package, "classes")
+    for path, hits in sorted(totals.items()):
+        if not hits:
+            continue
+        filename = path.relative_to(root).as_posix()
+        class_rates = {**rates, "line-rate": str(sum(hits.values()) / len(hits))}
+        obj = ET.SubElement(classes, "class", name=filename, filename=filename, **class_rates)
+        ET.SubElement(obj, "methods")
+        lines = ET.SubElement(obj, "lines")
+        for number, hit in sorted(hits.items()):
+            ET.SubElement(lines, "line", number=str(number), hits=str(int(hit)), branch="false")
+    ET.ElementTree(coverage).write(report / "codecov.xml", encoding="utf-8", xml_declaration=True)
 
 
 def main(report):
@@ -59,6 +93,7 @@ def main(report):
     summary = "\n".join(rows) + "\n"
     print(summary)
     (report / "summary.md").write_text(summary)
+    write_cobertura(report, source.parent, totals, covered, executable)
     if "GITHUB_STEP_SUMMARY" in os.environ:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             out.write(summary)

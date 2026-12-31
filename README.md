@@ -1,10 +1,17 @@
-# kube-zig
+<h1 align="center">kube-zig</h1>
 
-A native, type-safe, high-performance Kubernetes client and controller runtime for Zig.
+<p align="center">A native, type-safe, high-performance Kubernetes client and controller runtime for Zig.</p>
 
-**Development preview** · Zig 0.17.1 · Kubernetes 1.35+ target · Apache-2.0
+<p align="center">
+  <a href="https://github.com/daemon365/kube-zig/actions/workflows/ci.yml"><img src="https://github.com/daemon365/kube-zig/actions/workflows/ci.yml/badge.svg?branch=main" alt="Linux CI"></a>
+  <a href="https://app.codecov.io/gh/daemon365/kube-zig"><img src="https://codecov.io/gh/daemon365/kube-zig/branch/main/graph/badge.svg" alt="Codecov coverage"></a>
+  <a href="https://github.com/daemon365/kube-zig/releases/latest"><img src="https://img.shields.io/github/v/release/daemon365/kube-zig" alt="Latest release"></a>
+  <a href="https://ziglang.org/download/"><img src="https://img.shields.io/badge/Zig-0.17.1-f7a41d?logo=zig" alt="Zig 0.17.1"></a>
+  <a href="#kubernetes-versions"><img src="https://img.shields.io/badge/Kubernetes-1.35%20%E2%80%93%201.38-326ce5?logo=kubernetes&amp;logoColor=white" alt="Kubernetes schemas 1.35 through 1.38"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/daemon365/kube-zig" alt="Apache-2.0 license"></a>
+</p>
 
-Use generated Pod, Deployment and DRA models, make scoped JSON requests, watch objects, reconcile keyed changes and generate CRDs from Zig structs. The current implementation is under development. Read the [feature matrix](docs/feature-matrix.md) and [limitations](docs/known-issues.md) before evaluating it for a cluster.
+**Development preview.** Use generated Pod, Deployment and DRA models, make scoped JSON requests, watch objects, reconcile keyed changes and generate CRDs from Zig structs. Read the [feature matrix](docs/feature-matrix.md) and [limitations](docs/known-issues.md) before evaluating it for a cluster.
 
 ## Try it locally
 
