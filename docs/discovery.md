@@ -1,0 +1,11 @@
+# API discovery
+
+See the [Kubernetes Discovery API and OpenAPI](https://kubernetes.io/docs/concepts/overview/kubernetes-api/), [client-go aggregated discovery](https://github.com/kubernetes/client-go/blob/master/discovery/aggregated_discovery.go) and [offline example](../examples/discovery-client/).
+
+`DiscoveryClient.init(rest_client)` borrows a configured REST client. Individual calls return independently owned documents that require `deinit`. Query `serverVersion`, the legacy `serverGroups`, a version's `serverResources`, `openApiV2`, `openApiV3` and the indexed `openApiV3Schema`. Only same-origin v3 schema paths are accepted. OpenAPI uses dynamic JSON and the transport's response size limit.
+
+`discover()` reads /api and /apis and queries every announced version. `serverPreferredResources()` restricts the result to preferred versions. The default protocol fetches each version separately. To request aggregated discovery v2 on a dedicated transport, set `accept = kube.discovery.aggregated_accept`. Each root can fall back independently. Stale versions appear in `failures`. The first current version becomes preferred. Legacy discovery records fetch or decode failures per version. Root document errors, cancellation and allocation failures propagate directly.
+
+`Catalog.parse` consumes a standalone APIResourceList offline. Mappings exclude subresources containing a slash. The raw list from `serverResources` preserves them. The discovery document does not declare the list type, so list_kind is null. Query by group, version and Kind or by plural resource or short name. An empty version on a resource lookup selects the preferred version. Entries expose supported verbs and categories. Inspect failures before treating an unavailable API as deleted.
+
+`CachedDiscoveryClient` is a single-owner memory cache. First access populates the snapshot. All subsequent lookups borrow the same data until refresh, invalidate or deinit. A root failure preserves the old snapshot. Partial failures publish the new snapshot with its failures. Explicitly invalidate or rebuild following changes to CRDs, APIServices or credentials. Disk caching, automatic expiry and event-driven invalidation remain open.

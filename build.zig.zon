@@ -1,0 +1,8 @@
+.{
+    .name = .kube,
+    .version = "0.1.0-dev",
+    .fingerprint = 0xf54a9957504ac852,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "vendor", "cmd", "spec", "examples", "tests", "benchmarks", "LICENSE", "NOTICE", "README.md" },
+}

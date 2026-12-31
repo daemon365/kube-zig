@@ -1,0 +1,5 @@
+# Coverage
+
+The CI coverage job runs the unit tests, builds [kcov v44](https://github.com/SimonKagstrom/kcov/tree/v44) on Linux and collects unstripped, non-PIE LLVM Debug line hits from the SDK unit, integration and TCP loopback suites. It uploads the raw reports and a summary by source file. The combined target is **80%**. Reproduce with `hack/coverage.sh` on Linux with the pinned Zig, kcov and Python 3 on PATH. Python is used only for CI report aggregation.
+
+The denominator is the union of executable source lines emitted in debug information for hand-written files in src/. The numerator counts unique lines with at least one hit. Generated api.zig, api_test.zig, in-source Zig test blocks, tool binaries, examples, dependencies and the standard library are excluded. Zig lazily analyzes declarations. Uninstantiated generic code may have no emitted lines and the report labels files with no data. This is a line metric for compiled code, not branch coverage or a measure of Kubernetes compatibility. Empty or missing suite reports fail the job.

@@ -1,0 +1,105 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        mode: [Debug, ReleaseSafe, ReleaseFast]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - run: zig env
+      - run: zig build test -Doptimize=${{ matrix.mode }} -j2
+      - if: matrix.mode == 'Debug'
+        run: zig build check examples test-examples docs -j2
+      - if: matrix.os == 'ubuntu-24.04' && matrix.mode == 'Debug'
+        run: |
+          hack/check-versions.sh
+          zig build codegen
+          git diff --exit-code -- src/api.zig
+          zig build
+          zig fmt --check cmd build.zig.zon
+  cross-compile:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        target: [x86_64-linux, aarch64-linux]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - run: zig build check -Dtarget=${{ matrix.target }} -j2
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        minor: ["1.35", "1.36", "1.37", "1.38"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - run: zig build test -Dkubernetes=${{ matrix.minor }} -j2 --summary all
+  coverage:
+    name: SDK line coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - name: Verify vendored YAML and run unit tests
+        run: |
+          shasum -a 256 -c vendor/SHA256SUMS
+          zig build test-unit -j2 --summary all
+      - name: Build pinned kcov v44
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils-dev cmake libssl-dev libcurl4-openssl-dev libelf-dev zlib1g-dev libdw-dev libiberty-dev
+          curl -fsSL --retry 3 https://codeload.github.com/SimonKagstrom/kcov/tar.gz/refs/tags/v44 -o kcov.tar.gz
+          echo 'b3842b5d918699e2ce428be4c8e8232dc4083e2b28a16bf3ecb1d226e25fdb85  kcov.tar.gz' | sha256sum -c -
+          tar -xzf kcov.tar.gz
+          cmake -S kcov-44 -B kcov-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/kcov"
+          cmake --build kcov-build -j2
+          cmake --install kcov-build
+          echo "$RUNNER_TEMP/kcov/bin" >> "$GITHUB_PATH"
+      - name: Measure hand-written SDK lines and enforce 80 percent
+        run: hack/coverage.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: sdk-line-coverage
+          path: coverage-*/
+          if-no-files-found: warn

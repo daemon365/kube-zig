@@ -1,0 +1,5 @@
+* text=auto eol=lf
+spec/** -text linguist-vendored whitespace=-blank-at-eof
+vendor/** -text linguist-vendored
+src/api.zig linguist-generated
+cmd/codegen/header.txt whitespace=-blank-at-eof

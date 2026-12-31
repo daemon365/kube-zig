@@ -1,0 +1,30 @@
+name: Prepare release artifacts
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+      - run: |
+          zig build codegen
+          git diff --exit-code
+          zig build test -Doptimize=ReleaseSafe -j2
+          zig build examples docs -j2
+          git archive --format=tar.gz --prefix=kube-zig/ -o kube-zig.tar.gz HEAD
+          sha256sum kube-zig.tar.gz > SHA256SUMS
+          zig fetch kube-zig.tar.gz > zig-package-hash.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: kube-zig-source-${{ github.sha }}
+          path: |
+            kube-zig.tar.gz
+            SHA256SUMS
+            zig-package-hash.txt

@@ -1,0 +1,11 @@
+# Kubernetes event recording
+
+[The offline example](../examples/kubernetes-events) emits two Warning occurrences using events.k8s.io/v1. EventRecorder also accepts Normal and can target core/v1 explicitly. Select an API with Options.api_version. The recorder uses the namespace on the regarding reference, falling back to default_namespace for cluster-scoped objects. Grant create and patch on events in the selected API group and namespaces. Set max_series to zero to disable aggregation.
+
+record accepts borrowed event fields. Provide a nonempty object name and UID, action, reason and a note of at most 1024 bytes. Never include tokens, private keys or other secrets in event fields. The API server can retain and expose this information to readers. The recorder retains a bounded history of event content in process memory.
+
+The default bucket admits up to 25 events initially and replenishes 10 tokens per second. A limited call makes no HTTP request. The recorder asks the server to generate a unique name for a new Event, then retains the server name and opaque resourceVersion. Matching content, including the entire object reference, identifies repeated occurrences. Within five minutes of the previous occurrence, a conditional merge patch advances series.count and series.lastObservedTime. The recorder keeps at most 256 series by default, evicting the least recently updated entry. A 404 or 409 removes the series and returns the HTTP error. The next occurrence can start a new series. Failed calls can consume bucket capacity. No ambiguous write is automatically repeated.
+
+The recorder borrows its transport and options until deinit. Concurrent callers serialize through a cancelable mutex during network I/O. Configure a bounded transport timeout. EventBroadcaster synchronously invokes each borrowed EventSink and stores one result per destination, allowing independent failures. Slow sinks delay subsequent sinks. There is no background queue or durable delivery guarantee.
+
+Tests exercise creation, aggregation, conflicts, throttling, failures during fan-out, both API routes and allocation failure paths through a scripted transport. Run `zig build test-unit`. Server-side admission and persistence remain unverified.
